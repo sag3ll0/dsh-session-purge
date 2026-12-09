@@ -70,7 +70,8 @@ dsh plugin --profile web remove dsh-session-purge
 Hover any session row → click `⋯` → **Move to recycle bin** → confirm — or
 right-click the row, which opens the same menu. The row leaves the list immediately
 and the entry shows up in the bin (dialog or page). The menu item, the dialog, the
-page and the settings page all follow DSH's interface language.
+page and the settings page all follow DSH's interface language: Chinese, English and
+Russian are built in, and any other locale falls back to Chinese.
 
 ### Open the bin
 
