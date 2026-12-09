@@ -2,7 +2,7 @@
 
 [![npm 最新版本](https://img.shields.io/npm/v/dsh-session-purge.svg)](https://www.npmjs.com/package/dsh-session-purge)
 
-[中文](./README.md) | [English](https://github.com/verdana/dsh-session-purge/blob/main/README.en.md)
+[中文](./README.md) | [English](https://github.com/verdana/dsh-session-purge/blob/main/README.en.md) | [Русский](https://github.com/verdana/dsh-session-purge/blob/main/README.ru.md)
 
 给 DeepSeek Harness (DSH) 的会话删除加一个**回收站**：删除不再不可恢复，而是把会话**原样移入
 回收站**，可以随时复原、也可以真实删除；回收站不会无限增长——默认保留 30 天，到期自动清理。

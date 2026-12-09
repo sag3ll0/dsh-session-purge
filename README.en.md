@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/dsh-session-purge.svg)](https://www.npmjs.com/package/dsh-session-purge)
 
-[中文](https://github.com/verdana/dsh-session-purge/blob/main/README.md) | [English](./README.en.md)
+[中文](https://github.com/verdana/dsh-session-purge/blob/main/README.md) | [English](./README.en.md) | [Русский](https://github.com/verdana/dsh-session-purge/blob/main/README.ru.md)
 
 A **recycle bin** for DeepSeek Harness (DSH) session deletion: deleting no longer
 destroys anything — the session is moved, as-is, into the bin, where it can be
