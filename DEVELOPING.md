@@ -25,7 +25,9 @@
 - `docs/compat-0.2.2-rc.1.md` — 0.2.2-alpha.3 → rc.1 的增量核查（当时只改了 vendor 版本号）
 - `docs/compat-0.2.2-rc.2.md` — rc.1 → rc.2 的增量核查（0.5.8 时期）
 - `docs/compat-0.2.2-rc.3.md` — rc.2 → rc.3 的增量核查（0.5.8 时期）
-- `docs/compat-0.3.0-rc.1.md` — 0.3.0-rc.1 的增量核查（当前支持面的依据）
+- `docs/compat-0.3.0-rc.1.md` — 0.3.0-rc.1 的增量核查（历史切片）
+- `docs/compat-0.3.0-rc.3.md` — 0.3.0-rc.3 的增量核查（历史切片）
+- `docs/compat-0.4.0-rc.1.md` — 0.4.0-rc.1 的增量核查与兼容修正（当前支持面的依据）
 
 ## 本地开发
 
@@ -80,7 +82,7 @@ pnpm 会在建 store 索引时直接 `EPERM: operation not permitted, symlink`�
 `bin-live-probe.mjs` 只需要 `playwright`。
 
 Windows 上 `tools/trash.test.mjs` 的收尾清理偶尔会对 symlink/junction 目录报 `ENOTEMPTY`；
-用例断言仍是 32/32 通过，报错来自清理测试自己创建的临时目录，不影响仓库与发布。
+用例断言仍全过，报错来自清理测试自己创建的临时目录，不影响仓库与发布。
 
 三条容易踩的规矩：
 
@@ -153,7 +155,7 @@ npm run release -- --bump patch --smoke   # 真发布并冒烟
 ## 跨版本兼容
 
 浏览器半靠 DOM 嗅探会话行菜单（上游没有可用扩展点），菜单形状是主要需要随版本走
-的部分。支持面为 0.2.x（0.2.0-rc.2 起）到 `0.3.0-rc.1`；0.1.x 的菜单与 props 差异已不再适配：
+的部分。支持面为 0.2.x（0.2.0-rc.2 起）到 `0.4.0-rc.1`；0.1.x 的菜单与 props 差异已不再适配：
 
 | | 0.2.1-rc.2 – rc.5 | 0.2.2-rc.2 / rc.3 |
 |---|---|---|
@@ -167,16 +169,22 @@ npm run release -- --bump patch --smoke   # 真发布并冒烟
 `sidebar.session.action` HOC 槽（作用是「包一层」，插件不占用），以及为别的插件新增
 `workspace.picker` 组件工厂槽。行 ⋯ 触发器、`.headerActions` 锚点、菜单基元与槽位行号全部不变。
 
-`0.2.3-alpha.4`、`0.3.0-alpha.1` 与 `0.3.0-rc.1` 同样未改上表任何形状：alpha.4 只在 rename 与
+`0.2.3-alpha.4`、`0.3.0-alpha.1`、`0.3.0-rc.1` 与 `0.3.0-rc.3` 同样未改上表任何形状：alpha.4 只在 rename 与
 fork 之间插入 read-state 菜单项（`order 250`，归档仍是最后一项 `order 600`）；alpha.1 与 rc.1
 里 `ui-workspace` / `ui-sidebar` / `ui-settings` / `ui-context-menu` / `ui-theme` /
 `client-locale` 只改 `package.json`，18 项 DOM 锚点逐一复核后全部不变；rc.1 新增的
 `ui-session-panel` 活动项槽与 `ui-subagent` 行操作槽都是新增扩展点，不碰这几处锚点。
-三份核查见 `docs/compat-0.2.3-alpha.4.md`、`docs/compat-0.3.0-alpha.1.md` 与
-`docs/compat-0.3.0-rc.1.md`。
+rc.3 上这六个包依然无功能源码改动（`ui-settings` 仅一条注释），锚点全部沿用；rc.3 周期的
+真实源码改动集中在 CUA 迁移、tool-registry 的 `allow` 过滤与其它 UI 组件，不碰会话行菜单、
+设置页、侧栏和主面板锚点。四份核查见 `docs/compat-0.2.3-alpha.4.md`、
+`docs/compat-0.3.0-alpha.1.md`、`docs/compat-0.3.0-rc.1.md` 与 `docs/compat-0.3.0-rc.3.md`。
+`0.4.0-rc.1` 在中文 / 英文界面也未改这些锚点；会话菜单仍按有序子序列命中，工作区宽 / 窄
+头部仍能找到锚点。rc.1 新增 `sidebar.workspaces.header.action` 与既有的
+`settings.section.icon` 都是可选的官方槽，插件暂不迁移，继续保留当前 DOM 路径与窄栏入口。
+详见 `docs/compat-0.4.0-rc.1.md`。
 
-`package.json` 现在声明了 `engines.dsh`（`>=0.2.0-rc.2 <0.4.0-0`）。DSH 的版本门读这个字段且
-按 `includePrerelease` 匹配，范围外的宿主会直接拒绝装载插件，范围见
+`package.json` 现在声明了 `engines.dsh`（`>=0.2.0-rc.2 <0.5.0-0`）。DSH 的版本门读这个字段且
+按 `includePrerelease` 匹配，范围外的宿主会直接拒绝装载插件，历史范围推导见
 `docs/compat-0.3.0-rc.1.md` 的真值表；扩大支持面前先复核锚点，再同步改这里与
 `tools/smoke-install.mjs` 的说明。
 
@@ -195,17 +203,18 @@ fork 之间插入 read-state 菜单项（`order 250`，归档仍是最后一项 
 
 `0.2.2-rc.2` 有两条不是 DOM 形状、但会影响插件语义的上游改动。核对细节见
 `docs/compat-0.2.2-rc.2.md`；`0.2.2-rc.3` 复核两项**均仍在**（见 `docs/compat-0.2.2-rc.3.md`）；
-`0.3.0-alpha.1` 与 `0.3.0-rc.1` 复核两项**均仍在**——`agents.enter()` 仍单参
+`0.3.0-alpha.1`、`0.3.0-rc.1` 与 `0.3.0-rc.3` 复核两项**均仍在**——`agents.enter()` 仍单参
 （`core/agent/src/index.ts:542`）、`unarchiveSession` 仍无 try/catch
 （`workspace/workspace/src/index.ts:543`/`:549`），见 `docs/compat-0.3.0-alpha.1.md` 与
-`docs/compat-0.3.0-rc.1.md`。
+`docs/compat-0.3.0-rc.1.md`；rc.3 上这两个包源码零 diff，沿用同一行号，另见
+`docs/compat-0.3.0-rc.3.md`。`0.4.0-rc.1` 复核 `agents.enter()` 仍单参，插件回滚已随之改为
+单参调用；`unarchiveSession` 的 rc.1 状态未在本轮重新逐行核对。
 
 - **`agents.enter()` 只收一个参数**：`AgentEntry.owner` 字段、`ClientAgentOptions` 的
-  `parentAgent` / `isOwnedBy` / `roots()` 都已删除。插件失败回滚仍写
-  `agents.enter(agent, agentEntry.owner)`（`lib/index.js:743`）——多传的参数被忽略、读到的
-  `owner` 是 `undefined`，**不抛错**，但「以 owner 身份重新登记」的语义不再存在：回滚退化为
-  「只登记、不持有 teardown」。这段代码**不按版本分支**（旧版继续传 owner 才有意义），判定
-  交给上游。
+  `parentAgent` / `isOwnedBy` / `roots()` 都已删除。0.4.0-rc.1 起插件失败回滚也改为只写
+  `agents.enter(agent)`，不再读取已不存在的 `agentEntry.owner`；旧版仍接受这个调用形状，
+  不需要版本分支。回滚登记出的条目没有调用方持有的 teardown，因此只用于把拆到一半的登记
+  恢复回去，后续释放仍走原有的受控流程。
 - **`workspace/session-unarchiving` 钩子没有 try/catch**：rc.2 的 `unarchiveSession` 在移除
   归档标记**之前** `await ctx.parallel('workspace/session-unarchiving', { sessionId })`
   （`workspace/workspace/src/index.ts:426`）。监听器抛错会让调用方拿到异常，而会话文件已经搬回
@@ -214,6 +223,20 @@ fork 之间插入 read-state 菜单项（`order 250`，归档仍是最后一项 
   插件侧 `unarchiveSession` 已包 try/catch、失败只记 debug 日志；要根治需在 catch 里复核
   `archivedSessionIds` 并重试一次。
 
+### 0.4.0-rc.1 起的数据契约
+
+- **持久层位置只信快照**：rc.1 的 `SessionPersistenceSnapshot` 可在 `list()` 中直接返回
+  `location`（JSONL 为 `{ kind: 'jsonl', path }`）。插件优先用这个公开字段，`locate()` 只是
+  旧后端的兼容回退；两者都不可用时才报 `unsupported`。不要为测试桩硬塞私有 `locate()`，
+  否则会掩盖 rc.1 的真实契约。
+- **工作区归属按 ID 记录**：会话目录的 projectKey / 会话头的 `cwd` 可能对应多个工作区，
+  不能作为唯一归属。新回收站条目写 `schema: 2` 与 `workspaceId`
+  （`resolveBySession(sessionId)?.id ?? null`）；复原时 schema 2 若记录了 ID，就只查
+  `workspaces.get(id)`，查不到宁可不挂，不退回 `resolveByPath(cwd)` 猜一个。只有没有
+  `workspaceId` 的旧 schema 1 条目才按 `resolveBySession → resolveByPath(cwd)` 兼容回退。
+- **归档登记先于删日志**：永久清除驻留且归档的会话时，先 `archiveSession(sessionId)` 让上游
+  移除归档 ID，再移除仍在持久层列表中的日志；顺序反过来会留下无法自愈的悬空归档项。
+
 ### 依赖的上游内部面（无 API 保证）
 
 下面这些**实测可用但上游不算兼容契约**——出问题先查这里。`tools/helpers.test.mjs`
@@ -221,7 +244,7 @@ fork 之间插入 read-state 菜单项（`order 250`，归档仍是最后一项 
 
 | 依赖 | 上游现状 | 失效表现 |
 |---|---|---|
-| `sessionPersistence.locate()` | `JsonlSessionPersistence` 上的 TS `private`（运行时可达） | `unsupported`，拒绝删除 |
+| `sessionPersistence.locate()` | rc.1 起不再是公开契约；插件改为优先用 `snapshot.location`，`locate()` 只给旧后端回退 | 两者都缺失时 `unsupported`，拒绝删除 |
 | `agents.store` / `detachEntered`、`sessions.store` / `detachEntered` | TS `private` | 降级 `held` → 排进重启后删除队列 |
 | `agent.phase.kind` | TS `private`，**不在公开 `Agent` 接口上** | 无法区分 idle / maintenance |
 | `agent.scope.dispose()` | 类字段 public，不在 `Agent` 接口上 | 走不到安全释放 → 降级队列 |

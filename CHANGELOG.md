@@ -7,6 +7,26 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+### 文档
+
+- 完成 DSH `0.3.0-rc.3` 兼容性核查并留档 `docs/compat-0.3.0-rc.3.md`：rc.1→rc.3 是 166 个
+  commit、4269 个文件（`+26090/−58207`），体量主要来自 `packages/experimental` 的 CUA /
+  frame-forwarding 拆包迁移与 `.agents/notes` 重排。13 项 Host 契约与 18 项浏览器锚点全部
+  不变，产品代码零改动。用已安装的 `0.3.0-rc.3` 二进制加隔离 profile（依赖 junction 指向当前
+  工作树）实跑：版本门接受 `engines.dsh`，state / trash / restore / empty(缺 confirm 校验) /
+  sweep 通过，boot graph 98 entries、release `0.3.0-rc.3`，插件 bundle 200 / 168610 B 且内容
+  哈希与 rc.1 时一致；三个测试文件 135 项进程内全过。同步把 README / DEVELOPING 的支持面上界
+  写到 `0.3.0-rc.3`。浏览器 DOM 与 smoke 端到端仍受本机 spawn 限制。
+- 完成 DSH `0.4.0-rc.1` 兼容性适配并留档 `docs/compat-0.4.0-rc.1.md`：把
+  `engines.dsh` 上界扩到 `<0.5.0-0`；读取公开的 `SessionPersistenceSnapshot.location`，
+  不再把 JSONL 的私有 `locate()` 当作必需能力；回收站元数据升级为 schema 2，记录所属
+  `workspaceId`，复原时按工作区 ID 归位，避免同一目录下有多个工作区时挂错；永久删除驻留
+  归档会话时先调 `archiveSession` 再移除日志，避免留下悬空归档 ID；失败回滚按 rc.1 的单参
+  形状调用 `agents.enter(agent)`。真实 rc.1 JSONL 后端的永久删除、回收站移入/逐字节复原/
+  清除/过期清扫复查通过，四个进程内测试套件 148 项全过。
+
 ## [0.5.11] - 2026-12-13
 
 ### 文档

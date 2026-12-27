@@ -100,7 +100,7 @@ after(async () => {
  *   <home>/sessions/<projectKey>/<sessionId>/session.v4.jsonl.zstd
  * @returns { home, sessionsRoot, projectKey, sessionId, sessionDir, services, ctx }
  */
-async function fixture() {
+async function fixture({ legacyLocate = false } = {}) {
     const home = await mkdtemp(join(tmpdir(), 'dsh-purge-bin-'));
     homes.push(home);
     const sessionsRoot = join(home, 'sessions');
@@ -110,19 +110,27 @@ async function fixture() {
     await mkdir(sessionDir, { recursive: true });
     await writeFile(join(sessionDir, SESSION_LOG), 'header\n{"seq":1}\n', 'utf8');
     const state = { entries: [{ id: sessionId, cwd: join(home, 'proj'), dir: sessionDir }] };
+    const sessionPersistence = {
+        list: async () => state.entries.map((entry) => ({
+            header: { id: entry.id, cwd: entry.cwd, version: 4, createdAt: 1, isSeeded: false },
+            revision: 'r1',
+            sizeBytes: 21,
+            // DSH 0.4.0-rc.1 puts the concrete log location on the snapshot.
+            ...(legacyLocate ? {} : {
+                location: entry.location ?? { kind: 'jsonl', path: join(entry.dir, SESSION_LOG) },
+            }),
+        })),
+    };
+    if (legacyLocate) {
+        // DSH before 0.4 only exposed a locate(header) lookup.
+        sessionPersistence.locate = (header) => {
+            const entry = state.entries.find((candidate) => candidate.id === header.id);
+            if (entry === undefined) return undefined;
+            return { kind: 'jsonl', path: join(entry.dir, SESSION_LOG) };
+        };
+    }
     const services = {
-        sessionPersistence: {
-            list: async () => state.entries.map((entry) => ({
-                header: { id: entry.id, cwd: entry.cwd, version: 4, createdAt: 1, isSeeded: false },
-                revision: 'r1',
-                sizeBytes: 21,
-            })),
-            locate: (header) => {
-                const entry = state.entries.find((candidate) => candidate.id === header.id);
-                if (entry === undefined) return undefined;
-                return { kind: 'jsonl', path: join(entry.dir, SESSION_LOG) };
-            },
-        },
+        sessionPersistence,
     };
     const ctx = {
         dshHomePath: home,
@@ -375,9 +383,10 @@ test('a restore re-indexes the header cache before re-attaching after a restart'
     const fx = await fixture();
     // Registry state on the first restore after a restart: the session is still
     // recorded, but the in-process header index was built while its directory
-    // sat in the bin, so it cannot vouch for the id. `attachSession`
-    // short-circuits on a recorded id, and the `mutate` it triggers prunes every
-    // id the stale index rejects -- including the one being restored.
+    // sat in the bin, so its sessionIds projection cannot vouch for the id.
+    // `attachSession` only becomes usable after the header index is refreshed
+    // from the post-move persistence listing. Because the workspace was not
+    // accounted before that refresh, the restore must also republish it.
     const republished = [];
     const workspace = {
         path: join(fx.home, 'proj'),
@@ -662,10 +671,9 @@ test('a session left on both sides of an interrupted move is named, not swallowe
 
 test('a located artifact that is not a session log is refused', async () => {
     const fx = await fixture();
-    fx.services.sessionPersistence.locate = () => ({
-        kind: 'jsonl',
-        path: join(fx.sessionDir, 'notes.txt'),
-    });
+    fx.state.entries[0].location = { kind: 'jsonl', path: join(fx.sessionDir, 'notes.txt') };
+    // An old private locate() must not override the rc.1 snapshot location.
+    fx.services.sessionPersistence.locate = () => ({ kind: 'jsonl', path: join(fx.sessionDir, SESSION_LOG) });
     assert.deepEqual(await locateSessionDirectory(fx.ctx, fx.sessionId),
         { ok: false, code: 'unsupported' });
     assert.deepEqual(await trashSession(fx.ctx, fx.sessionId), { ok: false, code: 'unsupported' });
@@ -972,4 +980,202 @@ test('a non-POST call and a cross-origin call are refused', async () => {
     // GET on a POST-only route.
     const bad = await call('GET', '/session-purge/restore');
     assert.equal(bad.status, 405);
+});
+
+// ── DSH 0.4.0-rc.1 contract regressions ───────────────────────────────────
+
+test('legacy persistence backends can still locate a session through locate()', async () => {
+    const fx = await fixture({ legacyLocate: true });
+    assert.equal(typeof fx.services.sessionPersistence.locate, 'function');
+    const located = await locateSessionDirectory(fx.ctx, fx.sessionId);
+    assert.equal(located.ok, true);
+    assert.equal(located.dir, fx.sessionDir);
+    assert.equal((await trashSession(fx.ctx, fx.sessionId)).ok, true);
+    assert.equal(await exists(fx.sessionDir), false);
+});
+
+test('rc.1 restore uses the recorded workspace id, not a shared cwd', async () => {
+    const fx = await fixture();
+    const calls = [];
+    let indexed = false;
+    const makeWorkspace = (id) => {
+        const members = new Set(id === 'ws-owner' ? [fx.sessionId] : []);
+        return {
+            id,
+            title: `title-${id}`,
+            // `path` is absent on purpose: 0.4 dropped it from Workspace.
+            get sessionIds() {
+                return indexed ? [...members] : [];
+            },
+            attachSession: async (sessionId) => {
+                calls.push(['attach', id, sessionId]);
+                members.add(sessionId);
+            },
+            setTitle: async (title) => { calls.push(['setTitle', id, title]); },
+        };
+    };
+    const owner = makeWorkspace('ws-owner');
+    const decoy = makeWorkspace('ws-other-same-cwd');
+    fx.services.workspaceRegistry = {
+        archivedSessionIds: [],
+        get: (id) => (id === owner.id ? owner : id === decoy.id ? decoy : undefined),
+        resolveBySession: (id) => (id === fx.sessionId ? owner : undefined),
+        resolveByPath: () => decoy,
+        sessionKnown: async () => { indexed = true; return true; },
+        unarchiveSession: async (id) => { calls.push(['unarchive', id]); },
+        archiveSession: async (id) => { calls.push(['archive', id]); },
+    };
+
+    assert.equal((await trashSession(fx.ctx, fx.sessionId)).ok, true);
+    const [entry] = await listTrashEntries(fx.ctx);
+    assert.equal(entry.schema, 2);
+    assert.equal(entry.workspaceId, 'ws-owner');
+    assert.equal(calls.some((call) => call[0] === 'attach'), false);
+
+    calls.length = 0;
+    const restored = await restoreSession(fx.ctx, fx.sessionId);
+    assert.equal(restored.ok, true);
+    assert.deepEqual(calls, [
+        ['attach', 'ws-owner', fx.sessionId],
+        ['setTitle', 'ws-owner', 'title-ws-owner'],
+        ['unarchive', fx.sessionId],
+    ]);
+    assert.equal((await listTrashEntries(fx.ctx)).length, 0);
+});
+
+test('rc.1 restore never guesses a workspace for ungrouped or vanished owners', async () => {
+    for (const mode of ['ungrouped', 'deleted-workspace']) {
+        const fx = await fixture();
+        const attached = [];
+        const decoy = {
+            id: 'ws-decoy',
+            title: 'decoy',
+            sessionIds: [],
+            attachSession: async (id) => { attached.push(id); },
+            setTitle: async () => {},
+        };
+        const owner = {
+            id: 'ws-gone',
+            title: 'owner',
+            sessionIds: [fx.sessionId],
+            attachSession: async (id) => { attached.push(id); },
+            setTitle: async () => {},
+        };
+        fx.services.workspaceRegistry = {
+            archivedSessionIds: [],
+            get: (id) => (mode === 'ungrouped' || id === 'ws-gone' ? undefined : decoy),
+            resolveBySession: (id) => (mode === 'ungrouped' ? undefined : owner),
+            resolveByPath: () => decoy,
+            sessionKnown: async () => true,
+            unarchiveSession: async () => {},
+            archiveSession: async () => {},
+        };
+
+        assert.equal((await trashSession(fx.ctx, fx.sessionId)).ok, true);
+        const [entry] = await listTrashEntries(fx.ctx);
+        assert.equal(entry.workspaceId, mode === 'ungrouped' ? null : 'ws-gone');
+        assert.equal((await restoreSession(fx.ctx, fx.sessionId)).ok, true);
+        assert.deepEqual(attached, [],
+            `${mode}: restore must leave the session Ungrouped rather than attach a guess`);
+    }
+});
+
+test('legacy schema-1 entries prefer recorded membership, then the old cwd rule', async () => {
+    for (const recorded of [true, false]) {
+        const fx = await fixture();
+        await trashSession(fx.ctx, fx.sessionId);
+        const [entry] = await listTrashEntries(fx.ctx);
+        const metaPath = join(fx.home, 'session-purge', 'trash', `${entry.trashId}.json`);
+        const meta = JSON.parse(await readFile(metaPath, 'utf8'));
+        delete meta.workspaceId;
+        await writeFile(metaPath, JSON.stringify({ ...meta, schema: 1 }), 'utf8');
+
+        const attached = [];
+        const bySession = {
+            id: 'ws-by-session',
+            title: 'by session',
+            sessionIds: [fx.sessionId],
+            attachSession: async (id) => { attached.push(['session', id]); },
+            setTitle: async () => {},
+        };
+        const byPath = {
+            id: 'ws-by-path',
+            title: 'by path',
+            sessionIds: [],
+            attachSession: async (id) => { attached.push(['path', id]); },
+            setTitle: async () => {},
+        };
+        fx.services.workspaceRegistry = {
+            archivedSessionIds: [],
+            // get() must not be consulted for an old entry without a recorded id.
+            get: () => { throw new Error('get() called for schema 1'); },
+            resolveBySession: (id) => (recorded && id === fx.sessionId ? bySession : undefined),
+            resolveByPath: () => byPath,
+            sessionKnown: async () => true,
+            unarchiveSession: async () => {},
+        };
+        assert.equal((await restoreSession(fx.ctx, fx.sessionId)).ok, true);
+        assert.deepEqual(attached, [[recorded ? 'session' : 'path', fx.sessionId]]);
+    }
+});
+
+test('permanent delete archives a known session before removing its log', async () => {
+    const fx = await fixture();
+    let archivedWhileOnDisk = false;
+    let idWasListed = false;
+    fx.services.workspaceRegistry = {
+        archivedSessionIds: [],
+        archiveSession: async (id) => {
+            archivedWhileOnDisk = await exists(fx.sessionDir);
+            idWasListed = (await fx.services.sessionPersistence.list())
+                .some((snapshot) => snapshot.header.id === id);
+        },
+        unarchiveSession: async () => {},
+    };
+    const result = await deleteSession(fx.ctx, fx.sessionId);
+    assert.equal(result.ok, true);
+    assert.equal(result.archived, true);
+    assert.equal(archivedWhileOnDisk, true, 'archiveSession must see the log before rm');
+    assert.equal(idWasListed, true, 'the id must still be known when archiveSession is checked');
+    assert.equal(await exists(fx.sessionDir), false);
+});
+
+test('agent rollback uses the rc.1 enter(agent) signature', async () => {
+    const fx = await fixture();
+    const enterArity = [];
+    const agentsByEntry = new Map();
+    const sessionEntry = { id: fx.sessionId };
+    const agent = {
+        id: fx.sessionId,
+        status: 'idle',
+        phase: { kind: 'idle' },
+        session: { id: fx.sessionId },
+        scope: { dispose: async () => {} },
+    };
+    const agentEntry = { agent };
+    agentsByEntry.set(fx.sessionId, agentEntry);
+    fx.services.agents = {
+        store: agentsByEntry,
+        get: (id) => agentsByEntry.get(id)?.agent,
+        detachEntered: (entry) => {
+            if (agentsByEntry.get(fx.sessionId) === entry) agentsByEntry.delete(fx.sessionId);
+        },
+        enter: (...args) => {
+            enterArity.push(args.length);
+            agentsByEntry.set(args[0].id, { agent: args[0] });
+            return () => {};
+        },
+    };
+    fx.services.sessions = {
+        store: new Map([[fx.sessionId, sessionEntry]]),
+        get: (id) => (id === fx.sessionId ? sessionEntry : undefined),
+        flush: async () => {},
+        detachEntered: () => { throw new Error('simulated session detach failure'); },
+    };
+
+    const result = await deleteSession(fx.ctx, fx.sessionId);
+    assert.equal(result.ok, true);
+    assert.equal(result.mode, 'queued', 'a failed rollback must keep the deletion queued');
+    assert.deepEqual(enterArity, [1], 'rc.1 AgentEntry has no owner argument to restore');
+    assert.equal(agentsByEntry.get(fx.sessionId)?.agent, agent);
 });

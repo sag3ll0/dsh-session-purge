@@ -113,8 +113,8 @@ async function safeReaddir(dir) {
 function fakeCtx(home, persistence, workspaces) {
     const services = {
         sessionPersistence: {
+            // rc.1 snapshots carry `location`; no private locate() hook.
             list: async () => persistence.list(),
-            locate: (meta) => persistence.locate(meta),
         },
         workspaceRegistry: workspaces,
     };
@@ -303,7 +303,7 @@ console.log('');
 
 for (const snapshot of listed) {
     const id = snapshot.header.id;
-    const location = backend.locate(snapshot.header);
+    const location = snapshot.location;
     const dir = location.path.slice(0, location.path.lastIndexOf(process.platform === 'win32' ? '\\' : '/'));
     console.log(`session ${id}`);
 

@@ -305,12 +305,18 @@ test('the job gate passes the session id, not the agent object', () => {
 // ── the archive set is registry-global ─────────────────────────────────────
 //
 // `workspaceRegistry.list()` returns `Workspace` entries carrying only
-// id/path/title/createdAt/updatedAt/sessionIds + methods — no
+// id/title/createdAt/updatedAt/sessionIds + methods (DSH 0.4 removed `path`) — no
 // `archivedSessionIds`. Reading it per entry always yielded nothing, so the
 // state report claimed every session was unarchived.
 
 test('the archived set is read from the registry, not from workspace entries', () => {
     assert.match(hostSrc, /workspaces\.archivedSessionIds/u);
+});
+
+test('the declared DSH range admits 0.4.0-rc.1 and stops before 0.5', () => {
+    const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'));
+    assert.equal(pkg.engines.dsh, '>=0.2.0-rc.2 <0.5.0-0',
+        'the previous <0.4.0-0 upper bound made DSH skip the plugin bundle on rc.1');
 });
 
 // ── SessionHeader carries no title ─────────────────────────────────────────
@@ -935,5 +941,4 @@ test('nodeFromFiber walks up and refuses unrelated fibers', () => {
     assert.equal(MENU.nodeFromFiber({ memoizedProps: { node: { id: 'session-d' }, onOpen: () => {} }, return: null }), null);
     assert.equal(MENU.nodeFromFiber(null), null);
 });
-
 
