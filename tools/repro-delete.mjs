@@ -86,7 +86,7 @@ async function safeReaddir(dir) {
 }
 
 /** Minimal cordis-ish context: the backend and the plugin only need these. */
-function fakeCtx(snapshot, location) {
+function fakeCtx(persistence) {
     return {
         on() {},
         effect(callback) {
@@ -97,8 +97,9 @@ function fakeCtx(snapshot, location) {
         get(name) {
             if (name === 'sessionPersistence') {
                 return {
-                    list: async () => snapshot.list(),
-                    locate: (meta) => location.locate(meta),
+                    // DSH 0.4.0-rc.1 exposes the concrete location on each
+                    // list() snapshot; locate() is no longer a public method.
+                    list: async () => persistence.list(),
                 };
             }
             if (name === 'workspaceRegistry') return undefined;
@@ -119,8 +120,11 @@ async function pickSourceSession() {
         for (const entry of await safeReaddir(projectDir)) {
             if (!entry.isDirectory()) continue;
             const dir = join(projectDir, entry.name);
-            if (existsSync(join(dir, 'session.v3.jsonl.zstd'))) {
-                return { id: entry.name, dir, project: project.name };
+            const files = await safeReaddir(dir);
+            const log = files.find((file) =>
+                /^session(\.v\d+)?\.jsonl(\.zstd)?$/.test(file.name));
+            if (log !== undefined) {
+                return { id: entry.name, dir, project: project.name, logPath: join(dir, log.name) };
             }
         }
     }
@@ -157,22 +161,35 @@ else {
     // CI exercises the same list()/locate()/delete path without any user data.
     const project = join(root, '--dsh-purge-fixture--');
     await mkdir(project, { recursive: true });
-    const handle = await backend.create({
-        version: 3,
-        id: `session-${randomUUID()}`,
-        createdAt: Date.now(),
-        cwd: project,
-        isSeeded: false,
-        delegationDepth: 0,
-    });
-    await handle.flush();
-    await handle.close();
+    const id = `session-${randomUUID()}`;
+    let created = false;
+    for (const version of [4, 3]) {
+        try {
+            const handle = await backend.create({
+                version,
+                id,
+                createdAt: Date.now(),
+                cwd: project,
+                isSeeded: false,
+                delegationDepth: 0,
+            });
+            await handle.flush();
+            await handle.close();
+            created = true;
+            break;
+        }
+        catch (error) {
+            const text = `${error?.name ?? ''} ${error?.message ?? ''}`;
+            if (!/SessionFormat|encodeCurrent requires/.test(text)) throw error;
+        }
+    }
+    if (!created) throw new Error('this backend accepts neither session format v4 nor v3');
 }
 
 const snapshots = await backend.list();
 const snapshot = snapshots[0];
 const sessionId = snapshotSessionId(snapshot);
-const located = backend.locate(snapshot.header);
+const located = snapshot.location;
 const derived = sessionDirectoryFromLogPath(located.path);
 
 console.log('backend           :', backendPath.replace(/\\/g, '/').split('/.pnpm/')[1] ?? backendPath);
@@ -181,7 +198,7 @@ console.log('fixture           :', source === undefined
     : `copied from ${source.id}`);
 console.log('list() snapshot   :', Object.keys(snapshot).join(', '));
 console.log('snapshotSessionId :', sessionId);
-console.log('locate().path     :', located.path);
+console.log('location.path     :', located.path);
 console.log('derived dir       :', derived);
 
 // The pre-fork logic, for contrast: match on the snapshot root and split on "/".
@@ -189,7 +206,7 @@ const preForkMatched = snapshots.some((h) => h?.id === sessionId);
 console.log('\n[before] h.id === sessionId            :', preForkMatched, '-> would report "unknown"');
 console.log('[before] path.lastIndexOf("/")         :', located.path.lastIndexOf('/'));
 
-const ctx = fakeCtx(backend, backend);
+const ctx = fakeCtx(backend);
 const result = await removeSessionLog(ctx, sessionId);
 console.log('\n[after ] removeSessionLog ->', JSON.stringify(result));
 console.log('[after ] directory gone       :', derived !== undefined && !existsSync(derived));
@@ -197,7 +214,7 @@ console.log('[after ] backend.list() length:', (await backend.list()).length);
 
 if (source !== undefined) {
     // Only a copy is ever deleted; the user's real log must be untouched.
-    realUntouched = existsSync(join(source.dir, 'session.v3.jsonl.zstd'));
+    realUntouched = existsSync(source.logPath);
     console.log('real log untouched            :', realUntouched);
 }
 

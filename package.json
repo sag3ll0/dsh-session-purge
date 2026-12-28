@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-purge",
-  "version": "0.5.10",
+  "version": "0.5.12",
   "description": "A recycle bin for DSH session deletion: deleting a session moves it to a bin where it can be restored, and space is reclaimed on permanent delete or on a retention schedule.",
   "type": "module",
   "main": "lib/index.js",
@@ -60,6 +60,7 @@
     "purge"
   ],
   "engines": {
+    "dsh": ">=0.2.0-rc.2 <0.5.0-0",
     "node": "^22.19.0 || >=24.0.0"
   }
 }

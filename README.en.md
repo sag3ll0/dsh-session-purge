@@ -261,8 +261,10 @@ plugin, restart `dsh web` once; a page reload alone will not show the new footer
   in tooltip and logging behavior; none of the contracts this plugin relies on
   changed anywhere between rc.2 and rc.5 (see
   [docs/compat-0.2.1-rc.5.md](https://github.com/verdana/dsh-session-purge/blob/main/docs/compat-0.2.1-rc.5.md)).
-  The supported line is 0.2.x (0.2.0-rc.2 onward); the 0.1.x menu and prop shapes
-  are no longer accommodated.
+  The supported line is 0.2.x (0.2.0-rc.2 onward) through `0.4.0-rc.1`; the 0.1.x
+  menu and prop shapes are no longer accommodated. The range is declared in
+  `package.json`'s `engines.dsh`, which DSH checks when loading the plugin. The
+  latest audit is [docs/compat-0.4.0-rc.1.md](https://github.com/verdana/dsh-session-purge/blob/main/docs/compat-0.4.0-rc.1.md).
 - Node.js `^22.19.0 || >=24` (the `engines` field in `package.json`; what matters
   in practice is the Node your `dsh web` runs on).
 - Zero dependencies, no build step, one codebase for Windows / Linux / macOS.
